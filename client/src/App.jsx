@@ -32,7 +32,8 @@ const MOCK = {
     {id:"s3",name:"Bridal Makeup",description:"Bridal makeup consultation and application",durationMinutes:180,price:"15000",taxRate:"0",isActive:true},
     {id:"s4",name:"Manicure & Pedicure",description:"Classic hand and foot care",durationMinutes:90,price:"1600",taxRate:"0",isActive:true}
   ],
-  packages:[{id:"pk1",name:"Glow & Go Package",description:"Facial and hair spa bundle",price:"3500",validityDays:60},{id:"pk2",name:"Bridal Preparation",description:"Pre-bridal service bundle",price:"12000",validityDays:90}],\n  staff:[
+  packages:[{id:"pk1",name:"Glow & Go Package",description:"Facial and hair spa bundle",price:"3500",validityDays:60},{id:"pk2",name:"Bridal Preparation",description:"Pre-bridal service bundle",price:"12000",validityDays:90}],
+  staff:[
     {id:"st1",displayName:"Neha Singh",jobTitle:"Senior Stylist",phone:"+91 98700 11122",commissionRate:"8",isActive:true},
     {id:"st2",displayName:"Simran Kaur",jobTitle:"Makeup Artist",phone:"+91 98700 11123",commissionRate:"10",isActive:true},
     {id:"st3",displayName:"Pooja Das",jobTitle:"Skin Therapist",phone:"+91 98700 11124",commissionRate:"7",isActive:true}
@@ -67,7 +68,8 @@ const MOCK = {
     {id:"t3",name:"Gold",minSpend:"15000",minVisits:6,badgeColor:"#C79A35",rewardDescription:"10% service offer"},
     {id:"t4",name:"Diamond VIP",minSpend:"30000",minVisits:12,badgeColor:"#7D75C9",rewardDescription:"Priority booking"}
   ],
-  team:[{id:"tm1",name:"Neha Singh",email:"neha@example.com",role:"staff",status:"active",branchName:"Main Branch"},{id:"tm2",name:"Rohit Sharma",email:"rohit@example.com",role:"receptionist",status:"active",branchName:"Main Branch"}],\n  history:[
+  team:[{id:"tm1",name:"Neha Singh",email:"neha@example.com",role:"staff",status:"active",branchName:"Main Branch"},{id:"tm2",name:"Rohit Sharma",email:"rohit@example.com",role:"receptionist",status:"active",branchName:"Main Branch"}],
+  history:[
     {id:"h1",customerName:"Ananya Sharma",serviceSummary:"Hair Spa",staffName:"Neha Singh",performedAt:"2026-12-04",notes:"Argan oil treatment"},
     {id:"h2",customerName:"Priya Verma",serviceSummary:"Signature Facial",staffName:"Pooja Das",performedAt:"2026-12-02",notes:"Hydration facial"},
     {id:"h3",customerName:"Meera Khan",serviceSummary:"Bridal Trial Makeup",staffName:"Simran Kaur",performedAt:"2026-11-18",notes:"Warm neutral look"}
@@ -341,7 +343,8 @@ function AuthGate({onPreview,onLogin,onRegister,dbReady}){
 }
 
 export default function App(){
- const initialInviteToken=new URLSearchParams(window.location.search).get("invite");\n const [mode,setMode]=useState(initialInviteToken?"invite":"checking"),[activePage,setActivePage]=useState("dashboard"),[user,setUser]=useState(null);
+ const initialInviteToken=new URLSearchParams(window.location.search).get("invite");
+ const [mode,setMode]=useState(initialInviteToken?"invite":"checking"),[activePage,setActivePage]=useState("dashboard"),[user,setUser]=useState(null);
  const [dbReady,setDbReady]=useState(false),[records,setRecords]=useState(MOCK),[dashboardData,setDashboardData]=useState(null);
  const [notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[selectedRow,setSelectedRow]=useState(null);
  const preview=mode==="preview";
@@ -389,7 +392,11 @@ export default function App(){
   await refreshCurrent();setNotice("Record saved successfully.");return r.data;
  };
 
- const sendCampaign=async(row)=>{\n  if(preview){setNotice("Preview mode: no message was sent. Connect WhatsApp Business and customer opt-ins during final integration.");return;}\n  try{const result=await api(`/api/campaigns/${row.id}/send`,{method:"POST",body:JSON.stringify({})});await loadLive();setNotice(`Campaign processed: ${result.data.sent} sent, ${result.data.failed} failed.`)}catch(error){setNotice(error.message)}\n };\n const updateAppointmentStatus=async(id,status)=>{
+ const sendCampaign=async(row)=>{
+  if(preview){setNotice("Preview mode: no message was sent. Connect WhatsApp Business and customer opt-ins during final integration.");return;}
+  try{const result=await api(`/api/campaigns/${row.id}/send`,{method:"POST",body:JSON.stringify({})});await loadLive();setNotice(`Campaign processed: ${result.data.sent} sent, ${result.data.failed} failed.`)}catch(error){setNotice(error.message)}
+ };
+ const updateAppointmentStatus=async(id,status)=>{
   if(preview){setRecords(old=>({...old,appointments:old.appointments.map(a=>a.id===id?{...a,status}:a)}));setNotice("Preview appointment status updated.");return}
   await api(`/api/appointments/${id}/status`,{method:"PATCH",body:JSON.stringify({status})});await loadLive();
  };
@@ -399,7 +406,8 @@ export default function App(){
   await api(`/api/loyalty/customers/${customerId}/adjust`,{method:"POST",body:JSON.stringify(payload)});await loadLive();
  };
 
- if(mode==="invite")return <InviteAcceptPage onComplete={()=>{window.history.replaceState({}, "", window.location.pathname);setMode("gate")}}/>;\n if(mode==="checking")return <div className="boot-screen"><div className="boot-logo">S</div><b>Salon CRM</b><span>Preparing your workspace…</span></div>;
+ if(mode==="invite")return <InviteAcceptPage onComplete={()=>{window.history.replaceState({}, "", window.location.pathname);setMode("gate")}}/>;
+ if(mode==="checking")return <div className="boot-screen"><div className="boot-logo">S</div><b>Salon CRM</b><span>Preparing your workspace…</span></div>;
  if(mode==="gate")return <AuthGate dbReady={dbReady} onPreview={startPreview} onLogin={login} onRegister={register}/>;
 
  const rows=records[activePage]||[];
@@ -437,7 +445,8 @@ export default function App(){
   if(activePage==="dashboard")return <Dashboard data={dashboardData} appointments={records.appointments} customers={records.customers} services={records.services} preview={preview} onNavigate={setActivePage}/>;
   if(pageConfig)return <GenericPage config={pageConfig} rows={rows} preview={preview} onCreate={handleCreate} onView={setSelectedRow} onSend={activePage==="campaigns"?sendCampaign:undefined}/>;
   if(activePage==="packages")return <PackagesPage packages={records.packages} services={records.services} preview={preview} onCreate={async payload=>{if(preview){setRecords(old=>({...old,packages:[{id:"preview-"+Date.now(),...payload},...old.packages]}));setNotice("Preview package added temporarily.");return;}await api("/api/services/packages",{method:"POST",body:JSON.stringify(payload)});await loadLive();setNotice("Package created.");}}/>;
-  if(activePage==="team")return <TeamPage members={records.team} branches={records.branches||[]} preview={preview} onInvite={async payload=>{if(preview){setNotice("Preview mode: no invitation is sent.");return {inviteUrl:""}}const r=await api("/api/team/invitations",{method:"POST",body:JSON.stringify(payload)});await loadLive();return r.data}} onUpdate={async(id,payload)=>{if(preview){setNotice("Preview mode: access changes are temporary.");return}await api(`/api/team/${id}`,{method:"PATCH",body:JSON.stringify(payload)});await loadLive()}}/>;\n  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
+  if(activePage==="team")return <TeamPage members={records.team} branches={records.branches||[]} preview={preview} onInvite={async payload=>{if(preview){setNotice("Preview mode: no invitation is sent.");return {inviteUrl:""}}const r=await api("/api/team/invitations",{method:"POST",body:JSON.stringify(payload)});await loadLive();return r.data}} onUpdate={async(id,payload)=>{if(preview){setNotice("Preview mode: access changes are temporary.");return}await api(`/api/team/${id}`,{method:"PATCH",body:JSON.stringify(payload)});await loadLive()}}/>;
+  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
   if(activePage==="billing")return <BillingPage rows={records.invoices} customers={records.customers} services={records.services} preview={preview} onCreate={createInvoice}/>;
   if(activePage==="loyalty")return <LoyaltyPage customers={records.customers} tiers={records.tiers} preview={preview} onAdjust={adjustPoints}/>;
   if(activePage==="history")return <div className="page-stack"><div className="page-heading"><div><div className="eyebrow">CUSTOMER EXPERIENCE</div><h1>Service history</h1><p>A chronological record of completed salon work and customer preferences.</p></div></div>{preview&&<div className="preview-inline">◈ Showing sample completed services.</div>}<section className="surface"><DataTable columns={[["customerName","Customer"],["serviceSummary","Service performed"],["staffName","Staff"],["performedAt","Date"],["notes","Notes"]]} rows={records.history}/></section></div>;
