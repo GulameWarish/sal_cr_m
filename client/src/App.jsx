@@ -31,7 +31,7 @@ const MOCK = {
     {id:"s3",name:"Bridal Makeup",description:"Bridal makeup consultation and application",durationMinutes:180,price:"15000",taxRate:"0",isActive:true},
     {id:"s4",name:"Manicure & Pedicure",description:"Classic hand and foot care",durationMinutes:90,price:"1600",taxRate:"0",isActive:true}
   ],
-  staff:[
+  packages:[{id:"pk1",name:"Glow & Go Package",description:"Facial and hair spa bundle",price:"3500",validityDays:60},{id:"pk2",name:"Bridal Preparation",description:"Pre-bridal service bundle",price:"12000",validityDays:90}],\n  staff:[
     {id:"st1",displayName:"Neha Singh",jobTitle:"Senior Stylist",phone:"+91 98700 11122",commissionRate:"8",isActive:true},
     {id:"st2",displayName:"Simran Kaur",jobTitle:"Makeup Artist",phone:"+91 98700 11123",commissionRate:"10",isActive:true},
     {id:"st3",displayName:"Pooja Das",jobTitle:"Skin Therapist",phone:"+91 98700 11124",commissionRate:"7",isActive:true}
@@ -408,7 +408,8 @@ export default function App(){
  const content=()=>{
   if(activePage==="dashboard")return <Dashboard data={dashboardData} appointments={records.appointments} customers={records.customers} services={records.services} preview={preview} onNavigate={setActivePage}/>;
   if(pageConfig)return <GenericPage config={pageConfig} rows={rows} preview={preview} onCreate={handleCreate} onView={setSelectedRow} onSend={activePage==="campaigns"?sendCampaign:undefined}/>;
-  if(activePage==="packages")return <PackagesPage packages={records.packages} services={records.services} preview={preview} onCreate={async payload=>{if(preview){setRecords(old=>({...old,packages:[{id:"preview-"+Date.now(),...payload},...old.packages]}));setNotice("Preview package added temporarily.");return;}await api("/api/services/packages",{method:"POST",body:JSON.stringify(payload)});await loadLive();setNotice("Package created.");}}/>;\n  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
+  if(activePage==="packages")return <PackagesPage packages={records.packages} services={records.services} preview={preview} onCreate={async payload=>{if(preview){setRecords(old=>({...old,packages:[{id:"preview-"+Date.now(),...payload},...old.packages]}));setNotice("Preview package added temporarily.");return;}await api("/api/services/packages",{method:"POST",body:JSON.stringify(payload)});await loadLive();setNotice("Package created.");}}/>;
+  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
   if(activePage==="billing")return <BillingPage rows={records.invoices} customers={records.customers} services={records.services} preview={preview} onCreate={createInvoice}/>;
   if(activePage==="loyalty")return <LoyaltyPage customers={records.customers} tiers={records.tiers} preview={preview} onAdjust={adjustPoints}/>;
   if(activePage==="history")return <div className="page-stack"><div className="page-heading"><div><div className="eyebrow">CUSTOMER EXPERIENCE</div><h1>Service history</h1><p>A chronological record of completed salon work and customer preferences.</p></div></div>{preview&&<div className="preview-inline">◈ Showing sample completed services.</div>}<section className="surface"><DataTable columns={[["customerName","Customer"],["serviceSummary","Service performed"],["staffName","Staff"],["performedAt","Date"],["notes","Notes"]]} rows={records.history}/></section></div>;
