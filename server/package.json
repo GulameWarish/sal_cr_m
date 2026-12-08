@@ -7,9 +7,10 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "db:generate": "drizzle-kit generate --config=drizzle.config.js",
-    "db:migrate": "drizzle-kit migrate --config=drizzle.config.js",
-    "db:studio": "drizzle-kit studio --config=drizzle.config.js",
-    "test": "node --test"
+    "db:migrate": "node src/scripts/migrate.js",
+    "db:studio": "drizzle-kit studio --config=drizzle.studio.config.js",
+    "test": "node --test",
+    "db:check": "node src/scripts/db-check.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
