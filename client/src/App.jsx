@@ -7,7 +7,8 @@ const NAV = [
   { id:"services", label:"Services", icon:"✂" },
   { id:"packages", label:"Packages & memberships", icon:"◈" },
   { id:"history", label:"Service history", icon:"◷" },
-  { id:"staff", label:"Staff", icon:"♧" },
+  { id:"staff", label:"Staff profiles", icon:"♧" },
+  { id:"team", label:"Team & access", icon:"♟" },
   { id:"branches", label:"Branches", icon:"⌂" },
   { id:"billing", label:"Billing & payments", icon:"▤" },
   { id:"loyalty", label:"Loyalty & rewards", icon:"♛" },
@@ -66,7 +67,7 @@ const MOCK = {
     {id:"t3",name:"Gold",minSpend:"15000",minVisits:6,badgeColor:"#C79A35",rewardDescription:"10% service offer"},
     {id:"t4",name:"Diamond VIP",minSpend:"30000",minVisits:12,badgeColor:"#7D75C9",rewardDescription:"Priority booking"}
   ],
-  history:[
+  team:[{id:"tm1",name:"Neha Singh",email:"neha@example.com",role:"staff",status:"active",branchName:"Main Branch"},{id:"tm2",name:"Rohit Sharma",email:"rohit@example.com",role:"receptionist",status:"active",branchName:"Main Branch"}],\n  history:[
     {id:"h1",customerName:"Ananya Sharma",serviceSummary:"Hair Spa",staffName:"Neha Singh",performedAt:"2026-12-04",notes:"Argan oil treatment"},
     {id:"h2",customerName:"Priya Verma",serviceSummary:"Signature Facial",staffName:"Pooja Das",performedAt:"2026-12-02",notes:"Hydration facial"},
     {id:"h3",customerName:"Meera Khan",serviceSummary:"Bridal Trial Makeup",staffName:"Simran Kaur",performedAt:"2026-11-18",notes:"Warm neutral look"}
@@ -230,6 +231,33 @@ function LoyaltyPage({customers,tiers,onAdjust,preview}){
  </div>
 }
 
+function TeamPage({members,branches,onInvite,onUpdate,preview}){
+ const [open,setOpen]=useState(false),[values,setValues]=useState({role:"staff"}),[error,setError]=useState(""),[invite,setInvite]=useState(null),[saving,setSaving]=useState(false);
+ const submit=async e=>{e.preventDefault();setSaving(true);setError("");try{const result=await onInvite(values);setInvite(result);setValues({role:"staff"});setOpen(false)}catch(err){setError(err.message)}finally{setSaving(false)}};
+ return <div className="page-stack">
+  <div className="page-heading"><div><div className="eyebrow">PEOPLE & PERMISSIONS</div><h1>Team & access</h1><p>Invite your team, assign salon roles and control workspace access.</p></div><button className="primary-button" onClick={()=>setOpen(true)}>＋ Invite team member</button></div>
+  {preview&&<div className="preview-inline">◈ Preview only — invitations are not sent and access changes are temporary.</div>}
+  {invite&&<section className="surface invite-result"><div><b>Invitation link created</b><span>Share this one-time link with the invited person. It expires after seven days.</span></div><input readOnly value={invite.inviteUrl||"Preview mode: no invitation link created"}/>{invite.inviteUrl&&<button className="secondary-button" onClick={()=>navigator.clipboard?.writeText(invite.inviteUrl)}>Copy link</button>}<button className="icon-button" onClick={()=>setInvite(null)}>×</button></section>}
+  <section className="surface"><div className="surface-toolbar"><div><h3>Workspace members</h3><p>Role-based access applies on the server, not only in the interface.</p></div><span className="record-count">{members.length} members</span></div>
+   <div className="team-list">{members.map(m=><article className="team-row" key={m.id}><div className="avatar soft">{initials(m.name)}</div><div className="team-person"><b>{m.name}</b><span>{m.email}</span></div><span className="team-branch">{m.branchName||"All branches"}</span><select value={m.role} disabled={m.role==="owner"||preview} onChange={e=>onUpdate(m.id,{role:e.target.value})}><option value="owner">Owner</option><option value="admin">Admin</option><option value="manager">Manager</option><option value="receptionist">Receptionist</option><option value="staff">Staff</option></select><select value={m.status} disabled={m.role==="owner"||preview} onChange={e=>onUpdate(m.id,{status:e.target.value})}><option value="active">Active</option><option value="suspended">Suspended</option></select></article>)}
+    {!members.length&&<div className="table-empty"><span>♟</span><b>No team members yet</b><small>Invite your first team member.</small></div>}
+   </div>
+  </section>
+  {open&&<Modal title="Invite team member" subtitle="Create a secure one-time invitation link." onClose={()=>setOpen(false)}><form className="modal-form" onSubmit={submit}><div className="form-grid">
+   <label className="form-field full"><span>Email address *</span><input required type="email" value={values.email||""} onChange={e=>setValues(v=>({...v,email:e.target.value}))} placeholder="team@salon.com"/></label>
+   <label className="form-field"><span>Role *</span><select value={values.role} onChange={e=>setValues(v=>({...v,role:e.target.value}))}><option value="staff">Staff</option><option value="receptionist">Receptionist</option><option value="manager">Manager</option><option value="admin">Admin</option></select></label>
+   <label className="form-field"><span>Branch</span><select value={values.branchId||""} onChange={e=>setValues(v=>({...v,branchId:e.target.value||null}))}><option value="">All / not assigned</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+  </div>{error&&<div className="form-error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setOpen(false)}>Cancel</button><button className="primary-button" disabled={saving}>{saving?"Creating…":"Create invitation"}</button></div></form></Modal>}
+ </div>
+}
+
+function InviteAcceptPage({onComplete}){
+ const token=new URLSearchParams(window.location.search).get("invite")||"";
+ const [values,setValues]=useState({name:"",password:"",currentPassword:""}),[error,setError]=useState(""),[success,setSuccess]=useState(""),[loading,setLoading]=useState(false);
+ const submit=async e=>{e.preventDefault();setLoading(true);setError("");try{const r=await api("/api/team/accept-invitation",{method:"POST",body:JSON.stringify({token,...values})});setSuccess(r.data.message);setTimeout(onComplete,1200)}catch(err){setError(err.message)}finally{setLoading(false)}};
+ return <div className="invite-accept-shell"><div className="invite-accept-card"><div className="brand-mark">S</div><div className="eyebrow">SALON CRM · TEAM ACCESS</div><h1>Accept your invitation</h1><p>Complete your account details to join the salon workspace.</p><form className="auth-form" onSubmit={submit}><label className="form-field"><span>Your name</span><input required value={values.name} onChange={e=>setValues(v=>({...v,name:e.target.value}))}/></label><label className="form-field"><span>Create password (10+ characters)</span><input required minLength="10" type="password" value={values.password} onChange={e=>setValues(v=>({...v,password:e.target.value}))}/></label><label className="form-field"><span>Current password (only if you already have an account)</span><input type="password" value={values.currentPassword} onChange={e=>setValues(v=>({...v,currentPassword:e.target.value}))}/></label>{error&&<div className="form-error">{error}</div>}{success&&<div className="success-message">{success}</div>}<button className="primary-button auth-submit" disabled={loading||!token}>{loading?"Accepting…":"Accept invitation"}</button></form></div></div>
+}
+
 function PackagesPage({services,packages,onCreate,preview}){
  const [open,setOpen]=useState(false),[values,setValues]=useState({}),[selected,setSelected]=useState([]),[error,setError]=useState("");
  const submit=async e=>{
@@ -313,13 +341,13 @@ function AuthGate({onPreview,onLogin,onRegister,dbReady}){
 }
 
 export default function App(){
- const [mode,setMode]=useState("checking"),[activePage,setActivePage]=useState("dashboard"),[user,setUser]=useState(null);
+ const initialInviteToken=new URLSearchParams(window.location.search).get("invite");\n const [mode,setMode]=useState(initialInviteToken?"invite":"checking"),[activePage,setActivePage]=useState("dashboard"),[user,setUser]=useState(null);
  const [dbReady,setDbReady]=useState(false),[records,setRecords]=useState(MOCK),[dashboardData,setDashboardData]=useState(null);
  const [notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[selectedRow,setSelectedRow]=useState(null);
  const preview=mode==="preview";
 
  const loadLive=useCallback(async()=>{
-  const endpoints={customers:"/api/customers",services:"/api/services",packages:"/api/services/packages",staff:"/api/staff",branches:"/api/branches",appointments:"/api/appointments",invoices:"/api/invoices",inventory:"/api/inventory",expenses:"/api/expenses",campaigns:"/api/campaigns",tiers:"/api/loyalty/tiers",history:"/api/service-records",leaderboard:"/api/loyalty/leaderboard"};
+  const endpoints={customers:"/api/customers",services:"/api/services",packages:"/api/services/packages",staff:"/api/staff",branches:"/api/branches",appointments:"/api/appointments",invoices:"/api/invoices",inventory:"/api/inventory",expenses:"/api/expenses",campaigns:"/api/campaigns",tiers:"/api/loyalty/tiers",history:"/api/service-records",leaderboard:"/api/loyalty/leaderboard",team:"/api/team"};
   const results=await Promise.all(Object.entries(endpoints).map(async([key,path])=>{
    try{const r=await api(path);return[key,r?.data??[]]}catch{return[key,null]}
   }));
@@ -371,7 +399,7 @@ export default function App(){
   await api(`/api/loyalty/customers/${customerId}/adjust`,{method:"POST",body:JSON.stringify(payload)});await loadLive();
  };
 
- if(mode==="checking")return <div className="boot-screen"><div className="boot-logo">S</div><b>Salon CRM</b><span>Preparing your workspace…</span></div>;
+ if(mode==="invite")return <InviteAcceptPage onComplete={()=>{window.history.replaceState({}, "", window.location.pathname);setMode("gate")}}/>;\n if(mode==="checking")return <div className="boot-screen"><div className="boot-logo">S</div><b>Salon CRM</b><span>Preparing your workspace…</span></div>;
  if(mode==="gate")return <AuthGate dbReady={dbReady} onPreview={startPreview} onLogin={login} onRegister={register}/>;
 
  const rows=records[activePage]||[];
@@ -409,7 +437,7 @@ export default function App(){
   if(activePage==="dashboard")return <Dashboard data={dashboardData} appointments={records.appointments} customers={records.customers} services={records.services} preview={preview} onNavigate={setActivePage}/>;
   if(pageConfig)return <GenericPage config={pageConfig} rows={rows} preview={preview} onCreate={handleCreate} onView={setSelectedRow} onSend={activePage==="campaigns"?sendCampaign:undefined}/>;
   if(activePage==="packages")return <PackagesPage packages={records.packages} services={records.services} preview={preview} onCreate={async payload=>{if(preview){setRecords(old=>({...old,packages:[{id:"preview-"+Date.now(),...payload},...old.packages]}));setNotice("Preview package added temporarily.");return;}await api("/api/services/packages",{method:"POST",body:JSON.stringify(payload)});await loadLive();setNotice("Package created.");}}/>;
-  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
+  if(activePage==="team")return <TeamPage members={records.team} branches={records.branches||[]} preview={preview} onInvite={async payload=>{if(preview){setNotice("Preview mode: no invitation is sent.");return {inviteUrl:""}}const r=await api("/api/team/invitations",{method:"POST",body:JSON.stringify(payload)});await loadLive();return r.data}} onUpdate={async(id,payload)=>{if(preview){setNotice("Preview mode: access changes are temporary.");return}await api(`/api/team/${id}`,{method:"PATCH",body:JSON.stringify(payload)});await loadLive()}}/>;\n  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
   if(activePage==="billing")return <BillingPage rows={records.invoices} customers={records.customers} services={records.services} preview={preview} onCreate={createInvoice}/>;
   if(activePage==="loyalty")return <LoyaltyPage customers={records.customers} tiers={records.tiers} preview={preview} onAdjust={adjustPoints}/>;
   if(activePage==="history")return <div className="page-stack"><div className="page-heading"><div><div className="eyebrow">CUSTOMER EXPERIENCE</div><h1>Service history</h1><p>A chronological record of completed salon work and customer preferences.</p></div></div>{preview&&<div className="preview-inline">◈ Showing sample completed services.</div>}<section className="surface"><DataTable columns={[["customerName","Customer"],["serviceSummary","Service performed"],["staffName","Staff"],["performedAt","Date"],["notes","Notes"]]} rows={records.history}/></section></div>;
