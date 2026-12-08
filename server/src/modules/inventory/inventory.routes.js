@@ -16,6 +16,7 @@ const productSchema = z.object({
   purchasePrice: z.coerce.number().min(0).default(0),
   sellingPrice: z.coerce.number().min(0).default(0),
   minimumStock: z.coerce.number().min(0).default(0),
+  openingStock: z.coerce.number().min(0).default(0),
   expiryDate: z.string().date().optional().or(z.literal(""))
 });
 
@@ -42,20 +43,39 @@ inventoryRouter.get("/low-stock", async (req, res, next) => {
 inventoryRouter.post("/", requireRoles("owner", "admin", "manager"), async (req, res, next) => {
   try {
     const input = productSchema.parse(req.body);
-    const [created] = await db.insert(products).values({
-      organizationId: req.auth.organization.id,
-      branchId: req.auth.branch?.id ?? null,
-      name: input.name, sku: input.sku || null, category: input.category || null,
-      description: input.description || null, purchasePrice: String(input.purchasePrice),
-      sellingPrice: String(input.sellingPrice), minimumStock: String(input.minimumStock),
-      expiryDate: input.expiryDate || null
-    }).returning();
+    const created = await db.transaction(async (tx) => {
+      const [product] = await tx.insert(products).values({
+        organizationId: req.auth.organization.id,
+        branchId: req.auth.branch?.id ?? null,
+        name: input.name, sku: input.sku || null, category: input.category || null,
+        description: input.description || null, purchasePrice: String(input.purchasePrice),
+        sellingPrice: String(input.sellingPrice), minimumStock: String(input.minimumStock),
+        stockQuantity: String(input.openingStock), expiryDate: input.expiryDate || null
+      }).returning();
+      if (input.openingStock > 0) {
+        await tx.insert(inventoryMovements).values({
+          organizationId: req.auth.organization.id, branchId: req.auth.branch?.id ?? null,
+          productId: product.id, type: "purchase", quantity: String(input.openingStock),
+          reason: "Opening stock", createdBy: req.auth.user.id
+        });
+      }
+      return product;
+    });
     res.status(201).json({ data: created });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: { code: "VALIDATION_ERROR", details: error.issues } });
     if (error.code === "23505") return res.status(409).json({ error: { code: "SKU_EXISTS", message: "This SKU is already used in this salon." } });
     next(error);
   }
+});
+
+inventoryRouter.get("/movements", async (req, res, next) => {
+  try {
+    const rows = await db.select().from(inventoryMovements)
+      .where(eq(inventoryMovements.organizationId, req.auth.organization.id))
+      .orderBy(asc(inventoryMovements.createdAt)).limit(250);
+    res.json({ data: rows });
+  } catch (error) { next(error); }
 });
 
 inventoryRouter.post("/:id/movements", requireRoles("owner", "admin", "manager"), async (req, res, next) => {

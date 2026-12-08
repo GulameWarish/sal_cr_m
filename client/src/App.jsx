@@ -83,7 +83,7 @@ const CONFIG = {
   expenses:{title:"Expenses",subtitle:"Record operating expenses to understand salon profitability.",endpoint:"/api/expenses",key:"expenses",search:"Search expenses",fields:[
     {name:"category",label:"Category",required:true},{name:"description",label:"Description",required:true},{name:"amount",label:"Amount (₹)",type:"number",required:true},{name:"paymentMethod",label:"Payment method",type:"select",options:["cash","upi","card","bank_transfer","online","other"]},{name:"paidAt",label:"Paid date & time",type:"datetime-local"}],columns:[["category","Category"],["description","Description"],["amount","Amount"],["paymentMethod","Payment"],["paidAt","Date"]],primary:"description",createLabel:"Add expense"},
   campaigns:{title:"Marketing campaigns",subtitle:"Create segmented festival, birthday and promotional messages.",endpoint:"/api/campaigns",key:"campaigns",search:"Search campaigns",fields:[
-    {name:"name",label:"Campaign name",required:true},{name:"channel",label:"Channel",type:"select",options:["whatsapp","sms","email"]},{name:"subject",label:"Subject (email)"},{name:"message",label:"Message",type:"textarea",required:true},{name:"segmentType",label:"Audience",type:"select",options:["all","vip","inactive","birthday_month","service_interest"]}],columns:[["name","Campaign"],["channel","Channel"],["status","Status"],["recipientsCount","Recipients"],["createdAt","Created"]],primary:"name",createLabel:"Create campaign"}
+    {name:"name",label:"Campaign name",required:true},{name:"channel",label:"Channel",type:"select",options:["whatsapp","sms","email"]},{name:"subject",label:"Subject (email)"},{name:"message",label:"Message",type:"textarea",required:true},{name:"segmentType",label:"Audience",type:"select",options:["all","vip","inactive","birthday_month"]},{name:"templateName",label:"Approved WhatsApp template name"},{name:"templateLanguage",label:"Template language code"}],columns:[["name","Campaign"],["channel","Channel"],["status","Status"],["recipientsCount","Recipients"],["createdAt","Created"]],primary:"name",createLabel:"Create campaign"}
 };
 
 function cookieValue(name){
@@ -136,7 +136,7 @@ function GenericPage({config,rows,onCreate,onView,preview}){
   e.preventDefault();setSaving(true);setError("");
   try{
    const payload={...values};
-   if(config.key==="campaigns"){payload.segment={type:payload.segmentType||"all"};delete payload.segmentType}
+   if(config.key==="campaigns"){payload.segment={type:payload.segmentType||"all",templateName:payload.templateName||undefined,templateLanguage:payload.templateLanguage||"en"};delete payload.segmentType;delete payload.templateName;delete payload.templateLanguage}
    if(config.key==="expenses"&&payload.paidAt)payload.paidAt=new Date(payload.paidAt).toISOString();
    await onCreate(payload);close();
   }catch(err){setError(err.message)}
