@@ -1,11 +1,17 @@
+import "dotenv/config";
 import { defineConfig } from "drizzle-kit";
 
-// Schema-to-migration generation is offline. This config deliberately has no
-// credentials so the build phase does not connect to Neon.
+if (!process.env.DATABASE_URL_DIRECT) {
+  throw new Error("DATABASE_URL_DIRECT is required for migrations. Add it to server/.env.");
+}
+
 export default defineConfig({
   schema: "./src/db/schema/index.js",
   out: "./drizzle",
   dialect: "postgresql",
+  dbCredentials: {
+    url: process.env.DATABASE_URL_DIRECT
+  },
   strict: true,
   verbose: true
 });
