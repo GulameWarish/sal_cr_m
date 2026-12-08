@@ -7,6 +7,7 @@ const NAV = [
   { id:"services", label:"Services & packages", icon:"✂" },
   { id:"history", label:"Service history", icon:"◷" },
   { id:"staff", label:"Staff", icon:"♧" },
+  { id:"branches", label:"Branches", icon:"⌂" },
   { id:"billing", label:"Billing & payments", icon:"▤" },
   { id:"loyalty", label:"Loyalty & rewards", icon:"♛" },
   { id:"campaigns", label:"Campaigns", icon:"✉" },
@@ -76,6 +77,7 @@ const CONFIG = {
     {name:"fullName",label:"Customer name",required:true},{name:"phone",label:"Mobile number",required:true},{name:"email",label:"Email",type:"email"},{name:"city",label:"City"},{name:"dateOfBirth",label:"Date of birth",type:"date"},{name:"anniversaryDate",label:"Anniversary",type:"date"},{name:"address",label:"Address",type:"textarea"},{name:"notes",label:"Customer notes",type:"textarea"}],columns:[["fullName","Customer"],["phone","Mobile"],["city","City"],["totalVisits","Visits"],["lifetimeSpend","Lifetime spend"],["loyaltyPoints","Points"]],primary:"fullName",createLabel:"Add customer"},
   services:{title:"Services & packages",subtitle:"Maintain your service menu, durations and pricing.",endpoint:"/api/services",key:"services",search:"Search services",fields:[
     {name:"name",label:"Service name",required:true},{name:"description",label:"Description",type:"textarea"},{name:"durationMinutes",label:"Duration (minutes)",type:"number",required:true},{name:"price",label:"Price (₹)",type:"number",required:true},{name:"taxRate",label:"Tax rate (%)",type:"number"}],columns:[["name","Service"],["description","Description"],["durationMinutes","Duration"],["price","Price"],["isActive","Status"]],primary:"name",createLabel:"Add service"},
+  branches:{title:"Branches",subtitle:"Manage locations, branch contact information and operating footprint.",endpoint:"/api/branches",key:"branches",search:"Search branches",fields:[{name:"name",label:"Branch name",required:true},{name:"phone",label:"Phone"},{name:"email",label:"Email",type:"email"},{name:"address",label:"Address",type:"textarea"},{name:"city",label:"City"},{name:"state",label:"State"},{name:"postalCode",label:"Postal code"}],columns:[["name","Branch"],["city","City"],["state","State"],["phone","Phone"],["isDefault","Default"]],primary:"name",createLabel:"Add branch"},
   staff:{title:"Staff management",subtitle:"Manage team profiles, roles and commission settings.",endpoint:"/api/staff",key:"staff",search:"Search staff",fields:[
     {name:"displayName",label:"Staff name",required:true},{name:"phone",label:"Mobile number"},{name:"email",label:"Email",type:"email"},{name:"jobTitle",label:"Job title"},{name:"commissionRate",label:"Commission (%)",type:"number"}],columns:[["displayName","Name"],["jobTitle","Position"],["phone","Mobile"],["commissionRate","Commission"],["isActive","Status"]],primary:"displayName",createLabel:"Add staff"},
   inventory:{title:"Inventory",subtitle:"Track product quantities, pricing and low-stock items.",endpoint:"/api/inventory",key:"inventory",search:"Search products or SKU",fields:[
@@ -121,13 +123,13 @@ function Field({field,value,onChange}){
  return <label className="form-field"><span>{field.label}</span><input {...common} type={field.type||"text"} min={field.type==="number"?0:undefined} step={field.type==="number"?"any":undefined}/></label>;
 }
 
-function DataTable({columns,rows,primary,onView}){
+function DataTable({columns,rows,primary,onView,onSend}){
  return <div className="table-wrap"><table><thead><tr>{columns.map(([key,label])=><th key={key}>{label}</th>)}<th className="actions-col">Action</th></tr></thead><tbody>
- {rows.length?rows.map((row,i)=><tr key={row.id||i}>{columns.map(([key])=><td key={key}>{key==="lifetimeSpend"||key==="amount"||key==="sellingPrice"||key==="price"?money(row[key]):key==="createdAt"||key==="lastVisitAt"||key==="paidAt"?dateText(row[key]):key==="isActive"?<span className={row[key]?"pill success":"pill muted-pill"}>{row[key]?"Active":"Inactive"}</span>:key==="status"?<span className={`pill ${String(row[key]).includes("paid")||row[key]==="confirmed"?"success":"neutral"}`}>{titleCase(row[key])}</span>:key==="loyaltyPoints"?<b>{row[key]??0}</b>:row[key]??"—"}</td>)}<td><button className="text-action" onClick={()=>onView?.(row)}>View details</button></td></tr>):<tr><td colSpan={columns.length+1}><div className="table-empty"><span>✧</span><b>No records found</b><small>Add your first record to get started.</small></div></td></tr>}
+ {rows.length?rows.map((row,i)=><tr key={row.id||i}>{columns.map(([key])=><td key={key}>{key==="lifetimeSpend"||key==="amount"||key==="sellingPrice"||key==="price"?money(row[key]):key==="createdAt"||key==="lastVisitAt"||key==="paidAt"?dateText(row[key]):key==="isActive"?<span className={row[key]?"pill success":"pill muted-pill"}>{row[key]?"Active":"Inactive"}</span>:key==="status"?<span className={`pill ${String(row[key]).includes("paid")||row[key]==="confirmed"?"success":"neutral"}`}>{titleCase(row[key])}</span>:key==="loyaltyPoints"?<b>{row[key]??0}</b>:row[key]??"—"}</td>)}<td><button className="text-action" onClick={()=>onView?.(row)}>View details</button>{onSend&&row.status!=="sent"&&<button className="text-action" onClick={()=>onSend(row)}>Send</button>}</td></tr>):<tr><td colSpan={columns.length+1}><div className="table-empty"><span>✧</span><b>No records found</b><small>Add your first record to get started.</small></div></td></tr>}
  </tbody></table></div>
 }
 
-function GenericPage({config,rows,onCreate,onView,preview}){
+function GenericPage({config,rows,onCreate,onView,onSend,preview}){
  const [search,setSearch]=useState("");
  const filtered=rows.filter(row=>JSON.stringify(row).toLowerCase().includes(search.toLowerCase()));
  const [open,setOpen]=useState(false),[values,setValues]=useState({}),[saving,setSaving]=useState(false),[error,setError]=useState("");
@@ -147,7 +149,7 @@ function GenericPage({config,rows,onCreate,onView,preview}){
   {preview&&<div className="preview-inline"><span>◈</span> Preview mode — new records are temporary and will not be saved to the database.</div>}
   <section className="surface">
    <div className="surface-toolbar"><div className="search-box"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={config.search}/></div><span className="record-count">{filtered.length} records</span></div>
-   <DataTable columns={config.columns} rows={filtered} primary={config.primary} onView={onView}/>
+   <DataTable columns={config.columns} rows={filtered} primary={config.primary} onView={onView} onSend={onSend}/>
   </section>
   {open&&<Modal title={config.createLabel} subtitle="Enter the details below. Required fields are marked." onClose={close}>
    <form className="modal-form" onSubmit={submit}><div className="form-grid">{config.fields.map(field=><Field key={field.name} field={field} value={values[field.name]} onChange={(name,value)=>setValues(v=>({...v,[name]:value}))}/>)}</div>
@@ -269,7 +271,7 @@ export default function App(){
  const preview=mode==="preview";
 
  const loadLive=useCallback(async()=>{
-  const endpoints={customers:"/api/customers",services:"/api/services",staff:"/api/staff",appointments:"/api/appointments",invoices:"/api/invoices",inventory:"/api/inventory",expenses:"/api/expenses",campaigns:"/api/campaigns",tiers:"/api/loyalty/tiers",history:"/api/service-records",leaderboard:"/api/loyalty/leaderboard"};
+  const endpoints={customers:"/api/customers",services:"/api/services",staff:"/api/staff",branches:"/api/branches",appointments:"/api/appointments",invoices:"/api/invoices",inventory:"/api/inventory",expenses:"/api/expenses",campaigns:"/api/campaigns",tiers:"/api/loyalty/tiers",history:"/api/service-records",leaderboard:"/api/loyalty/leaderboard"};
   const results=await Promise.all(Object.entries(endpoints).map(async([key,path])=>{
    try{const r=await api(path);return[key,r?.data??[]]}catch{return[key,null]}
   }));
@@ -311,7 +313,7 @@ export default function App(){
   await refreshCurrent();setNotice("Record saved successfully.");return r.data;
  };
 
- const updateAppointmentStatus=async(id,status)=>{
+ const sendCampaign=async(row)=>{\n  if(preview){setNotice("Preview mode: no message was sent. Connect WhatsApp Business and customer opt-ins during final integration.");return;}\n  try{const result=await api(`/api/campaigns/${row.id}/send`,{method:"POST",body:JSON.stringify({})});await loadLive();setNotice(`Campaign processed: ${result.data.sent} sent, ${result.data.failed} failed.`)}catch(error){setNotice(error.message)}\n };\n const updateAppointmentStatus=async(id,status)=>{
   if(preview){setRecords(old=>({...old,appointments:old.appointments.map(a=>a.id===id?{...a,status}:a)}));setNotice("Preview appointment status updated.");return}
   await api(`/api/appointments/${id}/status`,{method:"PATCH",body:JSON.stringify({status})});await loadLive();
  };
@@ -331,6 +333,7 @@ export default function App(){
   if(activePage==="customers")return createRecord("customers",payload,"/api/customers");
   if(activePage==="services")return createRecord("services",{...payload,durationMinutes:Number(payload.durationMinutes),price:Number(payload.price),taxRate:Number(payload.taxRate||0)},"/api/services");
   if(activePage==="staff")return createRecord("staff",{...payload,commissionRate:Number(payload.commissionRate||0)},"/api/staff");
+  if(activePage==="branches")return createRecord("branches",payload,"/api/branches");
   if(activePage==="inventory")return createRecord("inventory",{...payload,purchasePrice:Number(payload.purchasePrice||0),sellingPrice:Number(payload.sellingPrice||0),minimumStock:Number(payload.minimumStock||0)},"/api/inventory");
   if(activePage==="expenses")return createRecord("expenses",{...payload,amount:Number(payload.amount)},"/api/expenses");
   if(activePage==="campaigns")return createRecord("campaigns",payload,"/api/campaigns");
@@ -356,7 +359,7 @@ export default function App(){
 
  const content=()=>{
   if(activePage==="dashboard")return <Dashboard data={dashboardData} appointments={records.appointments} customers={records.customers} services={records.services} preview={preview} onNavigate={setActivePage}/>;
-  if(pageConfig)return <GenericPage config={pageConfig} rows={rows} preview={preview} onCreate={handleCreate} onView={setSelectedRow}/>;
+  if(pageConfig)return <GenericPage config={pageConfig} rows={rows} preview={preview} onCreate={handleCreate} onView={setSelectedRow} onSend={activePage==="campaigns"?sendCampaign:undefined}/>;
   if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
   if(activePage==="billing")return <BillingPage rows={records.invoices} customers={records.customers} services={records.services} preview={preview} onCreate={createInvoice}/>;
   if(activePage==="loyalty")return <LoyaltyPage customers={records.customers} tiers={records.tiers} preview={preview} onAdjust={adjustPoints}/>;
