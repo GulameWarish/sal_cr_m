@@ -1,0 +1,15 @@
+{
+  "name": "salon-crm-platform",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["client", "server"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace @salon-crm/client\" \"npm run dev --workspace @salon-crm/server\"",
+    "dev:client": "npm run dev --workspace @salon-crm/client",
+    "dev:server": "npm run dev --workspace @salon-crm/server",
+    "build": "npm run build --workspace @salon-crm/client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
