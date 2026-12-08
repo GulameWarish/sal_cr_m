@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "../../db/index.js";
 import { customers, invoices, invoiceItems, payments, services, products } from "../../db/schema/index.js";
 import { requireAuth, requireCsrf, requireRoles } from "../../middleware/auth.js";
+import { calculateInvoiceTotals } from "../../lib/money.js";
 
 export const billingRouter = Router();
 billingRouter.use(requireAuth, requireCsrf);
@@ -69,22 +70,15 @@ billingRouter.post("/", requireRoles("owner", "admin", "manager", "receptionist"
       if (valid.length !== productIds.length) return res.status(400).json({ error: { code: "INVALID_PRODUCT_REFERENCE", message: "Invoice contains a product from another salon or an unknown product." } });
     }
 
-    const computedItems = input.items.map((item) => {
-      const base = money(item.quantity * item.unitPrice);
-      const discounted = Math.max(0, money(base - item.discountAmount));
-      const tax = money(discounted * item.taxRate / 100);
-      return { ...item, lineTotal: money(discounted + tax), taxAmount: tax };
-    });
-
-    const subtotal = money(computedItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0));
-    const itemDiscounts = money(computedItems.reduce((sum, item) => sum + item.discountAmount, 0));
-    const discountAmount = money(input.discountAmount + itemDiscounts);
-    const taxAmount = money(computedItems.reduce((sum, item) => sum + item.taxAmount, 0));
-    const totalAmount = Math.max(0, money(subtotal - discountAmount + taxAmount));
-    const paid = input.payment ? money(input.payment.amount) : 0;
-
+    const totals = calculateInvoiceTotals(input.items, input.discountAmount);
+    const computedItems = input.items.map((item, index) => ({ ...item, lineTotal: Number(totals.lineTotals[index]) }));
+    const subtotal = Number(totals.subtotal);
+    const discountAmount = Number(totals.discountAmount);
+    const taxAmount = Number(totals.taxAmount);
+    const totalAmount = Number(totals.totalAmount);
+    const paid = input.payment ? Math.round(Number(input.payment.amount) * 100) / 100 : 0;
     if (paid > totalAmount) return res.status(400).json({ error: { code: "OVERPAYMENT", message: "Payment cannot exceed the invoice total." } });
-    const balanceDue = money(totalAmount - paid);
+    const balanceDue = Math.round((totalAmount - paid) * 100) / 100;
     const invoiceNumber = `INV-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${Date.now().toString().slice(-6)}`;
 
     const created = await db.transaction(async (tx) => {
