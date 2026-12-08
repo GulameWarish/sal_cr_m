@@ -4,7 +4,8 @@ const NAV = [
   { id:"dashboard", label:"Overview", icon:"▦", group:"WORKSPACE" },
   { id:"customers", label:"Customers", icon:"♙" },
   { id:"appointments", label:"Appointments", icon:"▣" },
-  { id:"services", label:"Services & packages", icon:"✂" },
+  { id:"services", label:"Services", icon:"✂" },
+  { id:"packages", label:"Packages & memberships", icon:"◈" },
   { id:"history", label:"Service history", icon:"◷" },
   { id:"staff", label:"Staff", icon:"♧" },
   { id:"branches", label:"Branches", icon:"⌂" },
@@ -229,6 +230,53 @@ function LoyaltyPage({customers,tiers,onAdjust,preview}){
  </div>
 }
 
+function PackagesPage({services,packages,onCreate,preview}){
+ const [open,setOpen]=useState(false),[values,setValues]=useState({}),[selected,setSelected]=useState([]),[error,setError]=useState("");
+ const submit=async e=>{
+  e.preventDefault();setError("");
+  try{await onCreate({name:values.name,description:values.description||"",price:Number(values.price),validityDays:values.validityDays?Number(values.validityDays):undefined,serviceIds:selected});setOpen(false);setValues({});setSelected([])}
+  catch(err){setError(err.message)}
+ };
+ return <div className="page-stack">
+  <div className="page-heading"><div><div className="eyebrow">SELL SERVICES TOGETHER</div><h1>Packages & memberships</h1><p>Bundle salon services into prepaid packages with a defined validity period.</p></div><button className="primary-button" onClick={()=>setOpen(true)}>＋ Create package</button></div>
+  {preview&&<div className="preview-inline">◈ Preview packages are examples only and are not saved.</div>}
+  <div className="package-grid">{packages.map(pkg=><article className="package-card" key={pkg.id}><div className="package-icon">✦</div><div className="package-card-head"><span className="pill neutral">SERVICE PACKAGE</span><b>{money(pkg.price)}</b></div><h3>{pkg.name}</h3><p>{pkg.description||"A curated salon service bundle."}</p><div className="package-validity"><span>Validity</span><b>{pkg.validityDays?pkg.validityDays+" days":"No expiry set"}</b></div></article>)}
+   {!packages.length&&<div className="table-empty"><span>◈</span><b>No packages created</b><small>Create your first service bundle.</small></div>}
+  </div>
+  {open&&<Modal title="Create service package" subtitle="Choose the services included in this package." onClose={()=>setOpen(false)}><form className="modal-form" onSubmit={submit}><div className="form-grid">
+   <label className="form-field full"><span>Package name *</span><input required value={values.name||""} onChange={e=>setValues(v=>({...v,name:e.target.value}))}/></label>
+   <label className="form-field full"><span>Description</span><textarea rows="2" value={values.description||""} onChange={e=>setValues(v=>({...v,description:e.target.value}))}/></label>
+   <label className="form-field"><span>Package price (₹) *</span><input required type="number" min="0" value={values.price||""} onChange={e=>setValues(v=>({...v,price:e.target.value}))}/></label>
+   <label className="form-field"><span>Validity (days)</span><input type="number" min="1" value={values.validityDays||""} onChange={e=>setValues(v=>({...v,validityDays:e.target.value}))}/></label>
+   <div className="form-field full"><span>Included services *</span><div className="check-list">{services.map(service=><label key={service.id}><input type="checkbox" checked={selected.includes(service.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,service.id]:old.filter(id=>id!==service.id))}/><span>{service.name}</span><b>{money(service.price)}</b></label>)}</div></div>
+  </div>{error&&<div className="form-error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setOpen(false)}>Cancel</button><button className="primary-button" disabled={!selected.length}>Save package</button></div></form></Modal>}
+ </div>
+}
+
+function CustomerConsentManager({customer,preview}){
+ const channels=["whatsapp","sms","email","photo_storage"];
+ const [consents,setConsents]=useState({}),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ useEffect(()=>{
+  let active=true;
+  if(preview){setConsents({whatsapp:true,sms:false,email:true,photo_storage:false});setLoading(false);return}
+  api(`/api/consents/customers/${customer.id}`).then(r=>{
+   if(!active)return;const next={};for(const item of r.data)next[item.channel]=Boolean(item.grantedAt&&!item.revokedAt);setConsents(next);
+  }).catch(err=>{if(active)setError(err.message)}).finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false};
+ },[customer.id,preview]);
+ const toggle=async channel=>{
+  const granted=!consents[channel];setConsents(old=>({...old,[channel]:granted}));
+  if(preview)return;
+  try{await api(`/api/consents/customers/${customer.id}`,{method:"PUT",body:JSON.stringify({channel,granted,source:"salon_crm"})})}
+  catch(err){setConsents(old=>({...old,[channel]:!granted}));setError(err.message)}
+ };
+ return <div className="consent-panel"><div className="consent-title"><div><b>Customer communication & photo consent</b><span>Use consent status before marketing messages or storing photos.</span></div><span className="pill neutral">{loading?"Loading":"Consent records"}</span></div>
+  {error&&<div className="form-error">{error}</div>}
+  <div className="consent-options">{channels.map(channel=><label key={channel}><span><b>{titleCase(channel)}</b><small>{channel==="photo_storage"?"Before/after photo storage":`Marketing and updates through ${channel}`}</small></span><input type="checkbox" checked={Boolean(consents[channel])} disabled={loading} onChange={()=>toggle(channel)}/></label>)}</div>
+  {preview&&<small className="consent-note">Example consent values only — preview changes are temporary.</small>}
+ </div>
+}
+
 function Dashboard({data,appointments,customers,services,preview,onNavigate}){
  const gross=Number(data?.revenue??22000),expenses=Number(data?.expenses??14500);
  const max=Math.max(1,...[4500,6200,3900,7500,5100,8900].map(Number));
@@ -271,7 +319,7 @@ export default function App(){
  const preview=mode==="preview";
 
  const loadLive=useCallback(async()=>{
-  const endpoints={customers:"/api/customers",services:"/api/services",staff:"/api/staff",branches:"/api/branches",appointments:"/api/appointments",invoices:"/api/invoices",inventory:"/api/inventory",expenses:"/api/expenses",campaigns:"/api/campaigns",tiers:"/api/loyalty/tiers",history:"/api/service-records",leaderboard:"/api/loyalty/leaderboard"};
+  const endpoints={customers:"/api/customers",services:"/api/services",packages:"/api/services/packages",staff:"/api/staff",branches:"/api/branches",appointments:"/api/appointments",invoices:"/api/invoices",inventory:"/api/inventory",expenses:"/api/expenses",campaigns:"/api/campaigns",tiers:"/api/loyalty/tiers",history:"/api/service-records",leaderboard:"/api/loyalty/leaderboard"};
   const results=await Promise.all(Object.entries(endpoints).map(async([key,path])=>{
    try{const r=await api(path);return[key,r?.data??[]]}catch{return[key,null]}
   }));
@@ -360,7 +408,7 @@ export default function App(){
  const content=()=>{
   if(activePage==="dashboard")return <Dashboard data={dashboardData} appointments={records.appointments} customers={records.customers} services={records.services} preview={preview} onNavigate={setActivePage}/>;
   if(pageConfig)return <GenericPage config={pageConfig} rows={rows} preview={preview} onCreate={handleCreate} onView={setSelectedRow} onSend={activePage==="campaigns"?sendCampaign:undefined}/>;
-  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
+  if(activePage==="packages")return <PackagesPage packages={records.packages} services={records.services} preview={preview} onCreate={async payload=>{if(preview){setRecords(old=>({...old,packages:[{id:"preview-"+Date.now(),...payload},...old.packages]}));setNotice("Preview package added temporarily.");return;}await api("/api/services/packages",{method:"POST",body:JSON.stringify(payload)});await loadLive();setNotice("Package created.");}}/>;\n  if(activePage==="appointments")return <AppointmentPage rows={records.appointments} customers={records.customers} staff={records.staff} services={records.services} preview={preview} onCreate={createAppointment} onStatus={updateAppointmentStatus}/>;
   if(activePage==="billing")return <BillingPage rows={records.invoices} customers={records.customers} services={records.services} preview={preview} onCreate={createInvoice}/>;
   if(activePage==="loyalty")return <LoyaltyPage customers={records.customers} tiers={records.tiers} preview={preview} onAdjust={adjustPoints}/>;
   if(activePage==="history")return <div className="page-stack"><div className="page-heading"><div><div className="eyebrow">CUSTOMER EXPERIENCE</div><h1>Service history</h1><p>A chronological record of completed salon work and customer preferences.</p></div></div>{preview&&<div className="preview-inline">◈ Showing sample completed services.</div>}<section className="surface"><DataTable columns={[["customerName","Customer"],["serviceSummary","Service performed"],["staffName","Staff"],["performedAt","Date"],["notes","Notes"]]} rows={records.history}/></section></div>;
@@ -379,6 +427,6 @@ export default function App(){
    {notice&&<div className="toast-notice"><span>✓</span>{notice}<button onClick={()=>setNotice("")}>×</button></div>}
    <div className="main-view">{content()}</div><footer className="footer">Salon CRM Platform <span>•</span> {preview?"Preview only — no database writes":"Secure salon workspace"}</footer>
   </main>
-  {selectedRow&&<Modal title={selectedRow.fullName||selectedRow.name||selectedRow.invoiceNumber||"Record details"} subtitle="Record overview" onClose={()=>setSelectedRow(null)}><div className="detail-list">{Object.entries(selectedRow).filter(([k])=>k!=="id").map(([k,v])=><div key={k}><span>{titleCase(k)}</span><b>{typeof v==="object"?JSON.stringify(v):String(v??"—")}</b></div>)}</div></Modal>}
+  {selectedRow&&<Modal title={selectedRow.fullName||selectedRow.name||selectedRow.invoiceNumber||"Record details"} subtitle="Record overview" onClose={()=>setSelectedRow(null)}><div className="detail-list">{Object.entries(selectedRow).filter(([k])=>k!=="id").map(([k,v])=><div key={k}><span>{titleCase(k)}</span><b>{typeof v==="object"?JSON.stringify(v):String(v??"—")}</b></div>)}</div>{activePage==="customers"&&<CustomerConsentManager customer={selectedRow} preview={preview}/>}</Modal>}
  </div>;
 }
