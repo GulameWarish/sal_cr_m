@@ -41,3 +41,16 @@ export const products=pgTable("products",{id:uuid("id").defaultRandom().primaryK
 export const inventoryMovements=pgTable("inventory_movements",{id:uuid("id").defaultRandom().primaryKey(),organizationId:uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),branchId:uuid("branch_id").references(()=>branches.id,{onDelete:"set null"}),productId:uuid("product_id").notNull().references(()=>products.id,{onDelete:"restrict"}),type:movementType("type").notNull(),quantity:numeric("quantity",{precision:12,scale:2}).notNull(),reason:text("reason"),createdBy:uuid("created_by").references(()=>users.id,{onDelete:"set null"}),createdAt:created()},t=>[index("inventory_product_idx").on(t.organizationId,t.productId,t.createdAt)]);
 export const expenses=pgTable("expenses",{id:uuid("id").defaultRandom().primaryKey(),organizationId:uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),branchId:uuid("branch_id").references(()=>branches.id,{onDelete:"set null"}),category:varchar("category",{length:100}).notNull(),description:varchar("description",{length:240}).notNull(),amount:numeric("amount",{precision:12,scale:2}).notNull(),paymentMethod:paymentMethod("payment_method").default("cash").notNull(),paidAt:timestamp("paid_at",{withTimezone:true}).defaultNow().notNull(),createdBy:uuid("created_by").references(()=>users.id,{onDelete:"set null"}),createdAt:created()},t=>[index("expenses_org_date_idx").on(t.organizationId,t.paidAt)]);
 export const auditLogs=pgTable("audit_logs",{id:uuid("id").defaultRandom().primaryKey(),organizationId:uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),userId:uuid("user_id").references(()=>users.id,{onDelete:"set null"}),action:varchar("action",{length:80}).notNull(),entityType:varchar("entity_type",{length:80}).notNull(),entityId:uuid("entity_id"),metadata:jsonb("metadata").default({}).notNull(),ipAddress:varchar("ip_address",{length:64}),createdAt:created()},t=>[index("audit_org_date_idx").on(t.organizationId,t.createdAt)]);
+
+export const invitations=pgTable("invitations",{
+ id:uuid("id").defaultRandom().primaryKey(),
+ organizationId:uuid("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+ branchId:uuid("branch_id").references(()=>branches.id,{onDelete:"set null"}),
+ email:varchar("email",{length:255}).notNull(),
+ role:roleEnum("role").notNull(),
+ tokenHash:varchar("token_hash",{length:64}).notNull(),
+ expiresAt:timestamp("expires_at",{withTimezone:true}).notNull(),
+ acceptedAt:timestamp("accepted_at",{withTimezone:true}),
+ invitedBy:uuid("invited_by").references(()=>users.id,{onDelete:"set null"}),
+ createdAt:created()
+},t=>[uniqueIndex("invitations_token_uidx").on(t.tokenHash),index("invitations_org_email_idx").on(t.organizationId,t.email)]);

@@ -20,6 +20,7 @@ import { branchesRouter } from "./modules/branches/branches.routes.js";
 import { consentsRouter } from "./modules/consents/consents.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
+import { teamRouter } from "./modules/team/team.routes.js";
 export const app=express();
 app.disable("x-powered-by");app.use(helmet());
 app.use(cors({origin:env.WEB_ORIGIN,credentials:true,methods:["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allowedHeaders:["Content-Type","X-CSRF-Token"]}));
@@ -42,6 +43,7 @@ app.use("/api/branches",branchesRouter);
 app.use("/api/consents",consentsRouter);
 app.use("/api/settings",settingsRouter);
 app.use("/api/audit",auditRouter);
+app.use("/api/team",teamRouter);
 app.use((_req,res)=>res.status(404).json({error:{code:"ROUTE_NOT_FOUND",message:"The requested API route does not exist."}}));
 app.use((error,_req,res,_next)=>{
  if(error instanceof SyntaxError&&"body" in error)return res.status(400).json({error:{code:"INVALID_JSON",message:"Request body must be valid JSON."}});
