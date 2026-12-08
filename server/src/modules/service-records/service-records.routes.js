@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and,desc,eq,gt,lt } from "drizzle-orm";
+import { and,desc,eq,gt,lt,sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/index.js";
 import { customers,staff,serviceRecords } from "../../db/schema/index.js";
@@ -48,7 +48,7 @@ serviceRecordsRouter.post("/",requireRoles("owner","admin","manager","receptioni
     beforePhotoUrl:input.beforePhotoUrl||null,afterPhotoUrl:input.afterPhotoUrl||null,
     customerRating:input.customerRating??null,performedAt:input.performedAt?new Date(input.performedAt):new Date()
    }).returning();
-   await tx.update(customers).set({totalVisits:customers.totalVisits, lastVisitAt:record.performedAt,updatedAt:new Date()})
+   await tx.update(customers).set({totalVisits:sql`${customers.totalVisits} + 1`, lastVisitAt:record.performedAt,updatedAt:new Date()})
     .where(eq(customers.id,input.customerId));
    return record;
   });

@@ -27,7 +27,7 @@ async function createSession({userId,organizationId,branchId,req,res}){
   ipAddress:req.ip?.slice(0,64),userAgent:req.get("user-agent")?.slice(0,500)
  });
  const maxAge=env.SESSION_TTL_DAYS*86400000;
- res.cookie("salon_session",token,cookieOptions(true===false?false:true,maxAge));
+ res.cookie("salon_session",token,cookieOptions(true,maxAge));
  res.cookie("salon_csrf",csrf,cookieOptions(false,maxAge));
 }
 

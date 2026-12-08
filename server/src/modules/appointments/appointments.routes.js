@@ -121,7 +121,7 @@ appointmentsRouter.patch("/:id/status", requireRoles("owner", "admin", "manager"
     }).where(eq(appointments.id, current.id)).returning();
 
     if (input.status === "completed" && current.status !== "completed") {
-      const [serviceList] = await db.select({ names: services.name }).from(appointmentServices)
+      const serviceList = await db.select({ name: services.name }).from(appointmentServices)
         .innerJoin(services, eq(appointmentServices.serviceId, services.id))
         .where(eq(appointmentServices.appointmentId, current.id));
       await db.insert(serviceRecords).values({
@@ -129,7 +129,7 @@ appointmentsRouter.patch("/:id/status", requireRoles("owner", "admin", "manager"
         appointmentId: current.id,
         customerId: current.customerId,
         staffId: current.staffId,
-        serviceSummary: serviceList?.names ?? "Completed salon service",
+        serviceSummary: serviceList.map((item) => item.name).join(", ") || "Completed salon service",
         performedAt: new Date()
       });
 
