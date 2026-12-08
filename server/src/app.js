@@ -3,62 +3,38 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { env } from "./config/env.js";
-import { pool } from "./db/index.js";
-
-export const app = express();
-
-app.disable("x-powered-by");
-app.use(helmet());
-app.use(cors({
-  origin: env.WEB_ORIGIN,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-  allowedHeaders: ["Content-Type", "Authorization"]
-}));
-app.use(express.json({ limit: "1mb" }));
-
-app.use("/api", rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 100,
-  standardHeaders: "draft-8",
-  legacyHeaders: false
-}));
-
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({
-    status: "ok",
-    service: "salon-crm-api",
-    timestamp: new Date().toISOString()
-  });
-});
-
-app.get("/api/health/database", async (_req, res) => {
-  try {
-    const result = await pool.query(
-      "SELECT current_database() AS database, NOW() AS server_time"
-    );
-    res.status(200).json({
-      status: "ok",
-      database: result.rows[0].database,
-      serverTime: result.rows[0].server_time
-    });
-  } catch (error) {
-    console.error("Database health check failed:", error.code ?? "UNKNOWN_DB_ERROR");
-    res.status(503).json({
-      status: "error",
-      message: "Database connection failed. Check server environment configuration."
-    });
-  }
-});
-
-app.use((_req, res) => {
-  res.status(404).json({
-    error: { code: "ROUTE_NOT_FOUND", message: "The requested API route does not exist." }
-  });
-});
-
-app.use((error, _req, res, _next) => {
-  console.error("Unhandled API error:", error?.message ?? "Unknown error");
-  res.status(500).json({
-    error: { code: "INTERNAL_SERVER_ERROR", message: "Something went wrong. Please try again later." }
-  });
+import { healthRouter } from "./modules/health/health.routes.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { customersRouter } from "./modules/customers/customers.routes.js";
+import { servicesRouter } from "./modules/services/services.routes.js";
+import { staffRouter } from "./modules/staff/staff.routes.js";
+import { appointmentsRouter } from "./modules/appointments/appointments.routes.js";
+import { billingRouter } from "./modules/billing/billing.routes.js";
+import { inventoryRouter } from "./modules/inventory/inventory.routes.js";
+import { expensesRouter } from "./modules/expenses/expenses.routes.js";
+import { loyaltyRouter } from "./modules/loyalty/loyalty.routes.js";
+import { campaignsRouter } from "./modules/campaigns/campaigns.routes.js";
+import { reportsRouter } from "./modules/reports/reports.routes.js";
+export const app=express();
+app.disable("x-powered-by");app.use(helmet());
+app.use(cors({origin:env.WEB_ORIGIN,credentials:true,methods:["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allowedHeaders:["Content-Type","X-CSRF-Token"]}));
+app.use(express.json({limit:"1mb"}));
+app.use("/api",rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:"draft-8",legacyHeaders:false}));
+app.use("/api/health",healthRouter);
+app.use("/api/auth",authRouter);
+app.use("/api/customers",customersRouter);
+app.use("/api/services",servicesRouter);
+app.use("/api/staff",staffRouter);
+app.use("/api/appointments",appointmentsRouter);
+app.use("/api/invoices",billingRouter);
+app.use("/api/inventory",inventoryRouter);
+app.use("/api/expenses",expensesRouter);
+app.use("/api/loyalty",loyaltyRouter);
+app.use("/api/campaigns",campaignsRouter);
+app.use("/api/reports",reportsRouter);
+app.use((_req,res)=>res.status(404).json({error:{code:"ROUTE_NOT_FOUND",message:"The requested API route does not exist."}}));
+app.use((error,_req,res,_next)=>{
+ if(error instanceof SyntaxError&&"body" in error)return res.status(400).json({error:{code:"INVALID_JSON",message:"Request body must be valid JSON."}});
+ console.error("Unhandled API error:",error?.message??"Unknown error");
+ res.status(500).json({error:{code:"INTERNAL_SERVER_ERROR",message:"Something went wrong. Please try again later."}});
 });
