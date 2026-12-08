@@ -1,17 +1,7 @@
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { env } from "../config/env.js";
-
-export const pool = new Pool({
-  connectionString: env.DATABASE_URL,
-  max: 5,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 10_000,
-  ssl: { rejectUnauthorized: true }
-});
-
-export const db = drizzle({ client: pool });
-
-pool.on("error", (error) => {
-  console.error("Unexpected PostgreSQL pool error:", error.code ?? "UNKNOWN_DB_ERROR");
-});
+export const databaseConfigured=Boolean(env.DATABASE_URL);
+export const pool=databaseConfigured?new Pool({connectionString:env.DATABASE_URL,max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000,ssl:{rejectUnauthorized:true}}):null;
+export const db=pool?drizzle({client:pool}):null;
+pool?.on("error",(error)=>console.error("Unexpected PostgreSQL pool error:",error.code??"UNKNOWN_DB_ERROR"));
