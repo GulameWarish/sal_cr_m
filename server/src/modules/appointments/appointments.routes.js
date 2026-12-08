@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, desc, eq, gt, inArray, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/index.js";
 import { appointments, appointmentServices, customers, staff, services, serviceRecords } from "../../db/schema/index.js";
@@ -23,7 +23,6 @@ appointmentsRouter.get("/", async (req, res, next) => {
     const conditions = [eq(appointments.organizationId, req.auth.organization.id)];
     if (req.query.from) conditions.push(gt(appointments.endAt, new Date(String(req.query.from))));
     if (req.query.to) conditions.push(lt(appointments.startAt, new Date(String(req.query.to))));
-
     const rows = await db.select({
       id: appointments.id, startAt: appointments.startAt, endAt: appointments.endAt,
       status: appointments.status, notes: appointments.notes,
@@ -32,9 +31,16 @@ appointmentsRouter.get("/", async (req, res, next) => {
     }).from(appointments)
       .innerJoin(customers, eq(appointments.customerId, customers.id))
       .leftJoin(staff, eq(appointments.staffId, staff.id))
-      .where(and(...conditions))
-      .orderBy(desc(appointments.startAt)).limit(250);
-    res.json({ data: rows });
+      .where(and(...conditions)).orderBy(desc(appointments.startAt)).limit(250);
+    const itemRows = rows.length ? await db.select({
+      appointmentId: appointmentServices.appointmentId,
+      serviceName: appointmentServices.serviceName
+    }).from(appointmentServices).where(inArray(appointmentServices.appointmentId, rows.map(x => x.id))) : [];
+    const serviceMap = new Map();
+    for (const item of itemRows) {
+      serviceMap.set(item.appointmentId, [...(serviceMap.get(item.appointmentId) || []), item.serviceName]);
+    }
+    res.json({ data: rows.map(row => ({ ...row, serviceName: (serviceMap.get(row.id) || []).join(", ") })) });
   } catch (error) { next(error); }
 });
 
@@ -106,42 +112,64 @@ appointmentsRouter.patch("/:id/status", requireRoles("owner", "admin", "manager"
   try {
     const input = z.object({
       status: z.enum(["requested", "confirmed", "checked_in", "in_progress", "completed", "cancelled", "no_show"]),
-      notes: z.string().max(3000).optional()
+      notes: z.string().max(3000).optional(),
+      cancellationReason: z.string().max(1000).optional()
     }).parse(req.body);
 
-    const [current] = await db.select().from(appointments).where(and(
-      eq(appointments.id, req.params.id), eq(appointments.organizationId, req.auth.organization.id)
-    )).limit(1);
-    if (!current) return res.status(404).json({ error: { code: "APPOINTMENT_NOT_FOUND", message: "Appointment not found." } });
+    const result = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(appointments).where(and(
+        eq(appointments.id, req.params.id),
+        eq(appointments.organizationId, req.auth.organization.id)
+      )).for("update").limit(1);
 
-    const [updated] = await db.update(appointments).set({
-      status: input.status,
-      notes: input.notes ?? current.notes,
-      updatedAt: new Date()
-    }).where(eq(appointments.id, current.id)).returning();
+      if (!current) return { notFound: true };
 
-    if (input.status === "completed" && current.status !== "completed") {
-      const serviceList = await db.select({ name: services.name }).from(appointmentServices)
-        .innerJoin(services, eq(appointmentServices.serviceId, services.id))
-        .where(eq(appointmentServices.appointmentId, current.id));
-      await db.insert(serviceRecords).values({
-        organizationId: current.organizationId,
-        appointmentId: current.id,
-        customerId: current.customerId,
-        staffId: current.staffId,
-        serviceSummary: serviceList.map((item) => item.name).join(", ") || "Completed salon service",
-        performedAt: new Date()
-      });
+      if (req.auth.role === "staff") {
+        const [assigned] = await tx.select({ id: staff.id }).from(staff).where(and(
+          eq(staff.id, current.staffId),
+          eq(staff.userId, req.auth.user.id),
+          eq(staff.organizationId, req.auth.organization.id),
+          eq(staff.isActive, true)
+        )).limit(1);
+        if (!assigned) return { forbidden: true };
+      }
 
-      const [customer] = await db.select({ totalVisits: customers.totalVisits }).from(customers).where(eq(customers.id, current.customerId)).limit(1);
-      await db.update(customers).set({
-        totalVisits: (customer?.totalVisits ?? 0) + 1,
-        lastVisitAt: new Date(),
+      const [updated] = await tx.update(appointments).set({
+        status: input.status,
+        notes: input.notes ?? current.notes,
+        cancellationReason: input.cancellationReason ?? current.cancellationReason,
         updatedAt: new Date()
-      }).where(eq(customers.id, current.customerId));
-    }
+      }).where(eq(appointments.id, current.id)).returning();
 
-    res.json({ data: updated });
+      if (input.status === "completed" && current.status !== "completed") {
+        const [existingRecord] = await tx.select({ id: serviceRecords.id }).from(serviceRecords)
+          .where(eq(serviceRecords.appointmentId, current.id)).limit(1);
+
+        if (!existingRecord) {
+          const serviceList = await tx.select({ name: appointmentServices.serviceName })
+            .from(appointmentServices).where(eq(appointmentServices.appointmentId, current.id));
+          await tx.insert(serviceRecords).values({
+            organizationId: current.organizationId,
+            appointmentId: current.id,
+            customerId: current.customerId,
+            staffId: current.staffId,
+            serviceSummary: serviceList.map(item => item.name).join(", ") || "Completed salon service",
+            performedAt: new Date()
+          });
+          await tx.update(customers).set({
+            totalVisits: sql`${customers.totalVisits} + 1`,
+            lastVisitAt: new Date(),
+            updatedAt: new Date()
+          }).where(eq(customers.id, current.customerId));
+        }
+      }
+
+      return { updated };
+    });
+
+    if (result.notFound) return res.status(404).json({ error: { code: "APPOINTMENT_NOT_FOUND", message: "Appointment not found." } });
+    if (result.forbidden) return res.status(403).json({ error: { code: "APPOINTMENT_ACCESS_DENIED", message: "You can only update appointments assigned to you." } });
+    res.json({ data: result.updated });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: { code: "VALIDATION_ERROR", details: error.issues } });
     next(error);

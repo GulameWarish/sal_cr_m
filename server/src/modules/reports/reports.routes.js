@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
-import { appointments, customers, expenses, invoices, payments, services } from "../../db/schema/index.js";
+import { appointments, customers, expenses, invoices, payments, services, products } from "../../db/schema/index.js";
 import { requireAuth, requireCsrf, requireRoles } from "../../middleware/auth.js";
 
 export const reportsRouter = Router();
@@ -26,7 +26,7 @@ reportsRouter.get("/dashboard", async (req, res, next) => {
       db.select({ count: sql`count(*)::int` }).from(appointments).where(and(eq(appointments.organizationId, orgId), gte(appointments.startAt, start), lt(appointments.startAt, end))),
       db.select({ total: sql`coalesce(sum(${payments.amount}), 0)` }).from(payments).where(and(eq(payments.organizationId, orgId), eq(payments.status, "completed"), gte(payments.paidAt, start), lt(payments.paidAt, end))),
       db.select({ total: sql`coalesce(sum(${expenses.amount}), 0)` }).from(expenses).where(and(eq(expenses.organizationId, orgId), gte(expenses.paidAt, start), lt(expenses.paidAt, end))),
-      db.select({ count: sql`count(*)::int` }).from(services).where(eq(services.organizationId, orgId))
+      db.select({ count: sql`count(*)::int` }).from(products).where(and(eq(products.organizationId, orgId), eq(products.isActive, true), sql`${products.stockQuantity} <= ${products.minimumStock}`))
     ]);
 
     res.json({
@@ -36,7 +36,7 @@ reportsRouter.get("/dashboard", async (req, res, next) => {
         revenue: Number(revenueRows[0].total),
         expenses: Number(expenseRows[0].total),
         estimatedOperatingSurplus: Number(revenueRows[0].total) - Number(expenseRows[0].total),
-        serviceCatalogCount: lowStockRows[0].count,
+        lowStockProducts: lowStockRows[0].count,
         period: { start, end }
       }
     });

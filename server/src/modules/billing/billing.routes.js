@@ -2,7 +2,7 @@ import { Router } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/index.js";
-import { customers, invoices, invoiceItems, payments } from "../../db/schema/index.js";
+import { customers, invoices, invoiceItems, payments, services, products } from "../../db/schema/index.js";
 import { requireAuth, requireCsrf, requireRoles } from "../../middleware/auth.js";
 
 export const billingRouter = Router();
@@ -53,6 +53,21 @@ billingRouter.post("/", requireRoles("owner", "admin", "manager", "receptionist"
       eq(customers.id, input.customerId), eq(customers.organizationId, orgId)
     )).limit(1);
     if (!customer) return res.status(400).json({ error: { code: "INVALID_CUSTOMER", message: "Customer does not belong to this salon." } });
+
+    const serviceIds = input.items.map(item => item.serviceId).filter(Boolean);
+    const productIds = input.items.map(item => item.productId).filter(Boolean);
+    if (serviceIds.length) {
+      const valid = await db.select({ id: services.id }).from(services).where(and(
+        eq(services.organizationId, orgId), inArray(services.id, serviceIds)
+      ));
+      if (valid.length !== serviceIds.length) return res.status(400).json({ error: { code: "INVALID_SERVICE_REFERENCE", message: "Invoice contains a service from another salon or an unknown service." } });
+    }
+    if (productIds.length) {
+      const valid = await db.select({ id: products.id }).from(products).where(and(
+        eq(products.organizationId, orgId), inArray(products.id, productIds)
+      ));
+      if (valid.length !== productIds.length) return res.status(400).json({ error: { code: "INVALID_PRODUCT_REFERENCE", message: "Invoice contains a product from another salon or an unknown product." } });
+    }
 
     const computedItems = input.items.map((item) => {
       const base = money(item.quantity * item.unitPrice);
@@ -123,7 +138,7 @@ billingRouter.post("/:id/payments", requireRoles("owner", "admin", "manager", "r
     const result = await db.transaction(async (tx) => {
       const [invoice] = await tx.select().from(invoices).where(and(
         eq(invoices.id, req.params.id), eq(invoices.organizationId, req.auth.organization.id)
-      )).limit(1);
+      )).for("update").limit(1);
       if (!invoice) return null;
 
       const nextPaid = money(Number(invoice.amountPaid) + input.amount);
