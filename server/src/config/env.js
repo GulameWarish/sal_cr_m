@@ -5,7 +5,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   WEB_ORIGIN: z.string().url().default("http://localhost:5173"),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required")
+  DATABASE_URL: z.string().url().optional().or(z.literal("")),
+  DATABASE_URL_DIRECT: z.string().url().optional().or(z.literal(""))
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -13,4 +14,9 @@ if (!parsed.success) {
   console.error("Invalid environment configuration:", parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
-export const env = parsed.data;
+
+export const env = {
+  ...parsed.data,
+  DATABASE_URL: parsed.data.DATABASE_URL || undefined,
+  DATABASE_URL_DIRECT: parsed.data.DATABASE_URL_DIRECT || undefined
+};

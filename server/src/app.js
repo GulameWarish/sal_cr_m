@@ -3,7 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { env } from "./config/env.js";
-import { pool } from "./db/index.js";
+import { databaseConfigured, pool } from "./db/index.js";
 
 export const app = express();
 
@@ -32,20 +32,27 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.get("/api/health/database", async (_req, res) => {
+  if (!databaseConfigured || !pool) {
+    return res.status(200).json({
+      status: "not_configured",
+      message: "Database integration is scheduled for the final phase."
+    });
+  }
+
   try {
     const result = await pool.query(
       "SELECT current_database() AS database, NOW() AS server_time"
     );
-    res.status(200).json({
+    return res.status(200).json({
       status: "ok",
       database: result.rows[0].database,
       serverTime: result.rows[0].server_time
     });
   } catch (error) {
     console.error("Database health check failed:", error.code ?? "UNKNOWN_DB_ERROR");
-    res.status(503).json({
+    return res.status(503).json({
       status: "error",
-      message: "Database connection failed. Check server environment configuration."
+      message: "Database connection failed. Check the server environment configuration."
     });
   }
 });
